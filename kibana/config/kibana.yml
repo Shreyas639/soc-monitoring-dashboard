@@ -1,0 +1,26 @@
+# ============================================================
+#  Kibana Configuration — SOC Stack
+# ============================================================
+
+server.name: soc-kibana
+server.host: "0.0.0.0"
+
+elasticsearch.hosts: ["http://elasticsearch:9200"]
+elasticsearch.username: "elastic"
+elasticsearch.password: "${ELASTIC_PASSWORD}"
+
+# Security
+xpack.security.enabled: true
+xpack.encryptedSavedObjects.encryptionKey: "fhjskloppd678ehkdfdlliverpoolfcr"
+
+# SIEM / Security Solution
+xpack.securitySolution.enabled: true
+
+# Alerting
+xpack.alerting.enabled: true
+
+# Logging
+logging.appenders.file.type: file
+logging.appenders.file.fileName: /usr/share/kibana/logs/kibana.log
+logging.appenders.file.layout.type: json
+logging.root.appenders: [default, file]

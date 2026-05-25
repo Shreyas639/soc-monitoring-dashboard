@@ -1,0 +1,4 @@
+# No external deps required — stdlib only
+# Add below if you extend the generator with extras:
+# faker==24.0.0
+# requests==2.31.0

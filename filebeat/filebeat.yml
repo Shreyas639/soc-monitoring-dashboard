@@ -1,0 +1,88 @@
+# ============================================================
+#  Filebeat Configuration — SOC Monitoring Dashboard
+#  Ships logs → Logstash → Elasticsearch → Kibana
+# ============================================================
+
+filebeat.inputs:
+
+  # ── Access Logs ──────────────────────────────────────────
+  - type: log
+    enabled: true
+    paths:
+      - /logs/access*.log
+    tags: ["access", "web"]
+    fields:
+      log_type: access
+    fields_under_root: true
+
+  # ── Auth Logs ────────────────────────────────────────────
+  - type: log
+    enabled: true
+    paths:
+      - /logs/auth*.log
+    tags: ["auth", "security"]
+    fields:
+      log_type: auth
+    fields_under_root: true
+    multiline.pattern: '^\w{3}\s+\d{1,2}'
+    multiline.negate:  true
+    multiline.match:   after
+
+  # ── Firewall Logs ────────────────────────────────────────
+  - type: log
+    enabled: true
+    paths:
+      - /logs/firewall*.log
+    tags: ["firewall", "network"]
+    fields:
+      log_type: firewall
+    fields_under_root: true
+
+  # ── Application / Custom JSON Logs ───────────────────────
+  - type: log
+    enabled: true
+    paths:
+      - /logs/app*.log
+    tags: ["application"]
+    json.keys_under_root: true
+    json.add_error_key:   true
+    fields:
+      log_type: application
+    fields_under_root: true
+
+  # ── Docker container logs ────────────────────────────────
+  - type: container
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    processors:
+      - add_docker_metadata:
+          host: "unix:///var/run/docker.sock"
+
+# ── Processors ───────────────────────────────────────────────
+processors:
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+  - add_cloud_metadata: ~
+  - add_docker_metadata: ~
+  - add_kubernetes_metadata: ~
+  - decode_json_fields:
+      fields: ["message"]
+      target: ""
+      overwrite_keys: true
+      when:
+        regexp:
+          message: '^\{'
+
+# ── Output → Logstash ────────────────────────────────────────
+output.logstash:
+  hosts: ["logstash:5044"]
+  bulk_max_size: 2048
+
+# ── Logging ──────────────────────────────────────────────────
+logging.level: warning
+logging.to_files: true
+logging.files:
+  path: /var/log/filebeat
+  name: filebeat
+  keepfiles: 7
+  permissions: 0640

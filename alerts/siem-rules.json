@@ -1,0 +1,206 @@
+{
+  "soc_alert_rules": [
+    {
+      "id": "rule-001",
+      "name": "SSH Brute Force Detected",
+      "description": "More than 10 SSH failed login attempts from the same IP within 5 minutes",
+      "severity": "HIGH",
+      "mitre_attack": ["T1110 - Brute Force", "T1078 - Valid Accounts"],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "must": [
+              { "term":  { "tags": "ssh_failure" } },
+              { "range": { "@timestamp": { "gte": "now-5m" } } }
+            ]
+          }
+        },
+        "aggs": {
+          "by_ip": {
+            "terms": { "field": "src_ip.keyword", "min_doc_count": 10 }
+          }
+        }
+      },
+      "action": {
+        "type": "email_and_slack",
+        "template": "ALERT: SSH brute force from {{src_ip}} — {{count}} attempts in 5 min"
+      },
+      "enabled": true
+    },
+    {
+      "id": "rule-002",
+      "name": "Port Scan Detected",
+      "description": "Single source IP hitting > 50 distinct destination ports in 1 minute (firewall DROPs)",
+      "severity": "MEDIUM",
+      "mitre_attack": ["T1046 - Network Service Discovery"],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "must": [
+              { "term":  { "tags": "fw_block" } },
+              { "range": { "@timestamp": { "gte": "now-1m" } } }
+            ]
+          }
+        },
+        "aggs": {
+          "by_src": {
+            "terms": { "field": "src_ip.keyword" },
+            "aggs": {
+              "unique_dst_ports": {
+                "cardinality": {
+                  "field": "dst_port",
+                  "threshold": 50
+                }
+              }
+            }
+          }
+        }
+      },
+      "action": {
+        "type": "slack",
+        "template": "MEDIUM ALERT: Port scan from {{src_ip}} — {{unique_ports}} ports in 1 min"
+      },
+      "enabled": true
+    },
+    {
+      "id": "rule-003",
+      "name": "Privilege Escalation Attempt — sudo to root",
+      "description": "User executed sudo cat /etc/shadow or other sensitive file read",
+      "severity": "CRITICAL",
+      "mitre_attack": ["T1548.003 - Sudo and Sudo Caching"],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "must": [
+              { "match": { "message": "sudo" } },
+              { "match": { "message": "/etc/shadow" } }
+            ]
+          }
+        }
+      },
+      "action": {
+        "type": "pagerduty",
+        "template": "CRITICAL: Sensitive file access via sudo by {{sudo_user}} on {{host}}"
+      },
+      "enabled": true
+    },
+    {
+      "id": "rule-004",
+      "name": "Web Application Attack — Path Traversal",
+      "description": "HTTP request containing directory traversal pattern /../ or /etc/passwd",
+      "severity": "HIGH",
+      "mitre_attack": ["T1083 - File and Directory Discovery", "T1190 - Exploit Public-Facing Application"],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "should": [
+              { "wildcard": { "request": "*/../*" } },
+              { "wildcard": { "request": "*/etc/passwd*" } },
+              { "wildcard": { "request": "*/etc/shadow*" } },
+              { "wildcard": { "request": "*/.git/*" } },
+              { "wildcard": { "request": "*/.env*" } }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      },
+      "action": {
+        "type": "email_and_slack",
+        "template": "HIGH ALERT: Path traversal attempt from {{clientip}} → {{request}}"
+      },
+      "enabled": true
+    },
+    {
+      "id": "rule-005",
+      "name": "Multiple HTTP 5xx Errors (Service Disruption)",
+      "description": "More than 20 HTTP 5xx errors from any source in 2 minutes — possible DoS or bug",
+      "severity": "MEDIUM",
+      "mitre_attack": ["T1499 - Endpoint Denial of Service"],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "must": [
+              { "term":  { "tags": "server_error" } },
+              { "range": { "@timestamp": { "gte": "now-2m" } } }
+            ]
+          }
+        }
+      },
+      "threshold": 20,
+      "action": {
+        "type": "slack",
+        "template": "MEDIUM ALERT: {{count}} HTTP 5xx errors in 2 min — possible DoS or outage"
+      },
+      "enabled": true
+    },
+    {
+      "id": "rule-006",
+      "name": "GeoIP — Login from Unusual Country",
+      "description": "SSH successful login from a country not in the allowlist",
+      "severity": "HIGH",
+      "mitre_attack": ["T1078 - Valid Accounts"],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "must": [
+              { "term": { "tags": "ssh_success" } }
+            ],
+            "must_not": [
+              { "terms": { "geoip.country_code2": ["PK", "US", "GB", "DE", "CA"] } }
+            ]
+          }
+        }
+      },
+      "action": {
+        "type": "email_and_slack",
+        "template": "HIGH ALERT: SSH login from {{geoip.country_name}} ({{src_ip}}) by {{ssh_user}}"
+      },
+      "enabled": true
+    },
+    {
+      "id": "rule-007",
+      "name": "Critical Application Error",
+      "description": "CRITICAL level log event from any application service",
+      "severity": "CRITICAL",
+      "mitre_attack": [],
+      "query": {
+        "index": "soc-logs-*",
+        "filter": {
+          "bool": {
+            "must": [
+              { "term": { "level.keyword": "CRITICAL" } },
+              { "term": { "log_type.keyword": "application" } }
+            ]
+          }
+        }
+      },
+      "action": {
+        "type": "pagerduty",
+        "template": "CRITICAL: {{service}} — {{message}} (request_id: {{request_id}})"
+      },
+      "enabled": true
+    }
+  ],
+
+  "notification_channels": {
+    "slack": {
+      "webhook_url": "${SLACK_WEBHOOK_URL}",
+      "channel": "#soc-alerts"
+    },
+    "email": {
+      "smtp_host": "smtp.example.com",
+      "smtp_port": 587,
+      "from": "soc-alerts@example.com",
+      "to": ["security-team@example.com"]
+    },
+    "pagerduty": {
+      "integration_key": "${PAGERDUTY_KEY}"
+    }
+  }
+}

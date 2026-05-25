@@ -1,0 +1,11 @@
+# ============================================================
+#  Logstash Configuration — SOC Stack
+# ============================================================
+
+http.host: "0.0.0.0"
+xpack.monitoring.enabled: false
+
+# Pipeline settings
+pipeline.workers: 2
+pipeline.batch.size: 125
+pipeline.batch.delay: 50
